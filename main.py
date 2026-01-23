@@ -194,6 +194,7 @@ async def extract_pdf(file: UploadFile = File(...)):
             images = extract_images_ocr(page, page_num + 1)
             all_images.extend(images)
         
+        page_count = len(doc)
         doc.close()
         
         processing_time = int((time.time() - start_time) * 1000)
@@ -205,7 +206,7 @@ async def extract_pdf(file: UploadFile = File(...)):
                 tables=all_tables,
                 images=all_images,
                 metadata=DocumentMetadata(
-                    pages=len(doc) if hasattr(doc, '__len__') else 0,
+                    pages=page_count,
                     has_ocr=has_ocr,
                     processing_time_ms=processing_time
                 )
