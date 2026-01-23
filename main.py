@@ -53,7 +53,7 @@ class ExtractResponse(BaseModel):
 app = FastAPI(
     title="PDF Extractor Service",
     description="Extração de PDFs com OCR usando PyMuPDF + Tesseract",
-    version="2.0.0"
+    version="2.0.1"
 )
 
 app.add_middleware(
@@ -143,7 +143,7 @@ def extract_images_ocr(page: fitz.Page, page_num: int) -> list[ImageData]:
 @app.get("/health")
 async def health_check():
     """Health check endpoint"""
-    return {"status": "healthy", "version": "2.0.0", "engine": "pymupdf+tesseract"}
+    return {"status": "healthy", "version": "2.0.1", "engine": "pymupdf+tesseract"}
 
 
 @app.post("/extract", response_model=ExtractResponse)
@@ -164,13 +164,14 @@ async def extract_pdf(file: UploadFile = File(...)):
         
         # Abre PDF com PyMuPDF
         doc = fitz.open(stream=content, filetype="pdf")
+        page_count = len(doc) # Capture page count strictly before any processing
         
         all_text = []
         all_tables = []
         all_images = []
         has_ocr = False
         
-        for page_num in range(len(doc)):
+        for page_num in range(page_count):
             page = doc[page_num]
             
             # Extrai texto direto
@@ -194,7 +195,6 @@ async def extract_pdf(file: UploadFile = File(...)):
             images = extract_images_ocr(page, page_num + 1)
             all_images.extend(images)
         
-        page_count = len(doc)
         doc.close()
         
         processing_time = int((time.time() - start_time) * 1000)
