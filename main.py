@@ -5,9 +5,7 @@ Suporta OCR básico e extração de tabelas
 """
 
 import time
-import os
-import tempfile
-from typing import Any
+from typing import Final
 import io
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
@@ -17,6 +15,8 @@ from pydantic import BaseModel
 import fitz  # PyMuPDF
 import pytesseract
 from PIL import Image
+
+VERSION: Final[str] = "2.0.1"
 
 
 class TableData(BaseModel):
@@ -53,7 +53,7 @@ class ExtractResponse(BaseModel):
 app = FastAPI(
     title="PDF Extractor Service",
     description="Extração de PDFs com OCR usando PyMuPDF + Tesseract",
-    version="2.0.1"
+    version=VERSION
 )
 
 app.add_middleware(
@@ -143,7 +143,7 @@ def extract_images_ocr(page: fitz.Page, page_num: int) -> list[ImageData]:
 @app.get("/health")
 async def health_check():
     """Health check endpoint"""
-    return {"status": "healthy", "version": "2.0.1", "engine": "pymupdf+tesseract"}
+    return {"status": "healthy", "version": VERSION, "engine": "pymupdf+tesseract"}
 
 
 @app.post("/extract", response_model=ExtractResponse)
@@ -164,7 +164,7 @@ async def extract_pdf(file: UploadFile = File(...)):
         
         # Abre PDF com PyMuPDF
         doc = fitz.open(stream=content, filetype="pdf")
-        page_count = len(doc) # Capture page count strictly before any processing
+        page_count = len(doc)
         
         all_text = []
         all_tables = []
