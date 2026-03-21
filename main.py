@@ -69,6 +69,15 @@ app.add_middleware(
 )
 
 
+def _perform_ocr(pil_img: Image.Image) -> str:
+    """Executa OCR em uma imagem PIL e retorna o texto extraído."""
+    try:
+        return pytesseract.image_to_string(pil_img, lang=OCR_LANG).strip()
+    except Exception as e:
+        print(f"Erro OCR: {e}")
+        return ""
+
+
 def extract_text_from_page(page: fitz.Page) -> str:
     """Extrai texto de uma página usando PyMuPDF"""
     text = page.get_text("text")
@@ -78,14 +87,9 @@ def extract_text_from_page(page: fitz.Page) -> str:
 def extract_text_via_ocr(page: fitz.Page, page_num: int) -> str:
     """Extrai texto via OCR quando página é imagem/escaneada"""
     try:
-        # Renderiza página como imagem
         pix = page.get_pixmap(dpi=150)
-        img_data = pix.tobytes("png")
-        img = Image.open(io.BytesIO(img_data))
-
-        # Aplica OCR
-        text = pytesseract.image_to_string(img, lang=OCR_LANG)
-        return text.strip()
+        img = Image.open(io.BytesIO(pix.tobytes("png")))
+        return _perform_ocr(img)
     except Exception as e:
         print(f"Erro OCR página {page_num}: {e}")
         return ""
@@ -117,34 +121,26 @@ def extract_images_ocr(page: fitz.Page, page_num: int) -> list[ImageData]:
     """Extrai e processa imagens da página via OCR"""
     images = []
     try:
-        img_list = page.get_images()
-        for img_index, img in enumerate(img_list):
+        for img in page.get_images():
             try:
                 xref = img[0]
                 pix = fitz.Pixmap(page.parent, xref)
-
-                if pix.n > 4:  # CMYK
+                if pix.n > 4:
                     pix = fitz.Pixmap(fitz.csRGB, pix)
-
-                img_data = pix.tobytes("png")
-                pil_img = Image.open(io.BytesIO(img_data))
-
-                # OCR na imagem
-                text = pytesseract.image_to_string(pil_img, lang=OCR_LANG)
-
-                if text.strip():
+                pil_img = Image.open(io.BytesIO(pix.tobytes("png")))
+                text = _perform_ocr(pil_img)
+                if text:
                     images.append(
                         ImageData(
                             page=page_num,
-                            description=text.strip()[:MAX_DESC_LENGTH],
+                            description=text[:MAX_DESC_LENGTH],
                             type="embedded_image",
                         )
                     )
             except Exception as e:
-                print(f"Erro imagem {img_index} página {page_num}: {e}")
+                print(f"Erro imagem na página {page_num}: {e}")
     except Exception as e:
         print(f"Erro extração imagens página {page_num}: {e}")
-
     return images
 
 
