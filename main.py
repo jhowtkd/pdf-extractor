@@ -15,6 +15,12 @@ import fitz  # PyMuPDF
 import pytesseract
 from PIL import Image
 
+# Constants
+VERSION = "2.0.1"
+OCR_LANGUAGE = "por+eng"
+MIN_TEXT_LENGTH_FOR_OCR = 50
+OCR_MAX_IMAGE_DESCRIPTION_LENGTH = 500
+
 
 class TableData(BaseModel):
     page: int
@@ -50,7 +56,7 @@ class ExtractResponse(BaseModel):
 app = FastAPI(
     title="PDF Extractor Service",
     description="Extração de PDFs com OCR usando PyMuPDF + Tesseract",
-    version="2.0.1",
+    version=VERSION,
 )
 
 app.add_middleware(
@@ -60,6 +66,15 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+def perform_ocr(image: Image.Image) -> str:
+    """Executa OCR em uma imagem PIL usando Tesseract."""
+    try:
+        return pytesseract.image_to_string(image, lang=OCR_LANGUAGE).strip()
+    except Exception as e:
+        print(f"Erro OCR: {e}")
+        return ""
 
 
 def extract_text_from_page(page: fitz.Page) -> str:
@@ -75,10 +90,7 @@ def extract_text_via_ocr(page: fitz.Page, page_num: int) -> str:
         pix = page.get_pixmap(dpi=150)
         img_data = pix.tobytes("png")
         img = Image.open(io.BytesIO(img_data))
-
-        # Aplica OCR
-        text = pytesseract.image_to_string(img, lang="por+eng")
-        return text.strip()
+        return perform_ocr(img)
     except Exception as e:
         print(f"Erro OCR página {page_num}: {e}")
         return ""
@@ -91,7 +103,7 @@ def extract_tables_simple(page: fitz.Page, page_num: int) -> list[TableData]:
         # PyMuPDF pode detectar estruturas tabulares
         tabs = page.find_tables()
         if tabs and tabs.tables:
-            for i, tab in enumerate(tabs.tables):
+            for tab in tabs.tables:
                 df = tab.to_pandas()
                 if df is not None and not df.empty:
                     tables.append(
@@ -111,7 +123,7 @@ def extract_images_ocr(page: fitz.Page, page_num: int) -> list[ImageData]:
     images = []
     try:
         img_list = page.get_images()
-        for img_index, img in enumerate(img_list):
+        for img in img_list:
             try:
                 xref = img[0]
                 pix = fitz.Pixmap(page.parent, xref)
@@ -123,18 +135,18 @@ def extract_images_ocr(page: fitz.Page, page_num: int) -> list[ImageData]:
                 pil_img = Image.open(io.BytesIO(img_data))
 
                 # OCR na imagem
-                text = pytesseract.image_to_string(pil_img, lang="por+eng")
+                text = perform_ocr(pil_img)
 
-                if text.strip():
+                if text:
                     images.append(
                         ImageData(
                             page=page_num,
-                            description=text.strip()[:500],  # Limita tamanho
+                            description=text[:OCR_MAX_IMAGE_DESCRIPTION_LENGTH],
                             type="embedded_image",
                         )
                     )
             except Exception as e:
-                print(f"Erro imagem {img_index} página {page_num}: {e}")
+                print(f"Erro imagem em página {page_num}: {e}")
     except Exception as e:
         print(f"Erro extração imagens página {page_num}: {e}")
 
@@ -144,7 +156,7 @@ def extract_images_ocr(page: fitz.Page, page_num: int) -> list[ImageData]:
 @app.get("/health")
 async def health_check():
     """Health check endpoint"""
-    return {"status": "healthy", "version": "2.0.1", "engine": "pymupdf+tesseract"}
+    return {"status": "healthy", "version": VERSION, "engine": "pymupdf+tesseract"}
 
 
 @app.post("/extract", response_model=ExtractResponse)
@@ -179,7 +191,7 @@ async def extract_pdf(file: UploadFile = File(...)):
             text = extract_text_from_page(page)
 
             # Se pouco texto, tenta OCR
-            if len(text) < 50:
+            if len(text) < MIN_TEXT_LENGTH_FOR_OCR:
                 ocr_text = extract_text_via_ocr(page, page_num + 1)
                 if ocr_text:
                     text = ocr_text
