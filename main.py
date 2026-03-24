@@ -226,6 +226,8 @@ async def extract_pdf(file: UploadFile = File(...)):
             ),
         )
 
+    except HTTPException:
+        raise
     except Exception as e:
         print(f"Erro ao processar PDF: {e}")
         return ExtractResponse(success=False, error=f"Erro ao processar PDF: {str(e)}")
