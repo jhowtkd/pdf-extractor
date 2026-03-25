@@ -4,8 +4,9 @@ Usando PyMuPDF + pytesseract (em vez de Docling)
 Suporta OCR básico e extração de tabelas
 """
 
-import time
 import io
+import logging
+import time
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -14,6 +15,10 @@ from pydantic import BaseModel
 import fitz  # PyMuPDF
 import pytesseract
 from PIL import Image
+
+# Logging
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
 
 # Constants
 VERSION = "2.0.1"
@@ -73,7 +78,7 @@ def perform_ocr(image: Image.Image) -> str:
     try:
         return pytesseract.image_to_string(image, lang=OCR_LANGUAGE).strip()
     except Exception as e:
-        print(f"Erro OCR: {e}")
+        logger.error("Erro OCR: %s", e)
         return ""
 
 
@@ -92,7 +97,7 @@ def extract_text_via_ocr(page: fitz.Page, page_num: int) -> str:
         img = Image.open(io.BytesIO(img_data))
         return perform_ocr(img)
     except Exception as e:
-        print(f"Erro OCR página {page_num}: {e}")
+        logger.error("Erro OCR página %d: %s", page_num, e)
         return ""
 
 
@@ -114,7 +119,7 @@ def extract_tables_simple(page: fitz.Page, page_num: int) -> list[TableData]:
                         )
                     )
     except Exception as e:
-        print(f"Aviso tabelas página {page_num}: {e}")
+        logger.warning("Aviso tabelas página %d: %s", page_num, e)
     return tables
 
 
@@ -146,9 +151,9 @@ def extract_images_ocr(page: fitz.Page, page_num: int) -> list[ImageData]:
                         )
                     )
             except Exception as e:
-                print(f"Erro imagem em página {page_num}: {e}")
+                logger.error("Erro imagem em página %d: %s", page_num, e)
     except Exception as e:
-        print(f"Erro extração imagens página {page_num}: {e}")
+        logger.error("Erro extração imagens página %d: %s", page_num, e)
 
     return images
 
@@ -229,7 +234,7 @@ async def extract_pdf(file: UploadFile = File(...)):
     except HTTPException:
         raise
     except Exception as e:
-        print(f"Erro ao processar PDF: {e}")
+        logger.error("Erro ao processar PDF: %s", e)
         return ExtractResponse(success=False, error=f"Erro ao processar PDF: {str(e)}")
 
 
