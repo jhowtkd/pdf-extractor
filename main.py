@@ -5,9 +5,6 @@ Suporta OCR básico e extração de tabelas
 """
 
 import time
-import os
-import tempfile
-from typing import Any
 import io
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
@@ -65,6 +62,16 @@ app.add_middleware(
 )
 
 
+def _run_ocr_on_image(img: Image.Image) -> str:
+    """Helper: Executa OCR em uma imagem PIL."""
+    try:
+        text = pytesseract.image_to_string(img, lang='por+eng')
+        return text.strip()
+    except Exception as e:
+        print(f"Erro OCR: {e}")
+        return ""
+
+
 def extract_text_from_page(page: fitz.Page) -> str:
     """Extrai texto de uma página usando PyMuPDF"""
     text = page.get_text("text")
@@ -74,14 +81,10 @@ def extract_text_from_page(page: fitz.Page) -> str:
 def extract_text_via_ocr(page: fitz.Page, page_num: int) -> str:
     """Extrai texto via OCR quando página é imagem/escaneada"""
     try:
-        # Renderiza página como imagem
         pix = page.get_pixmap(dpi=150)
         img_data = pix.tobytes("png")
         img = Image.open(io.BytesIO(img_data))
-        
-        # Aplica OCR
-        text = pytesseract.image_to_string(img, lang='por+eng')
-        return text.strip()
+        return _run_ocr_on_image(img)
     except Exception as e:
         print(f"Erro OCR página {page_num}: {e}")
         return ""
@@ -112,7 +115,7 @@ def extract_images_ocr(page: fitz.Page, page_num: int) -> list[ImageData]:
     images = []
     try:
         img_list = page.get_images()
-        for img_index, img in enumerate(img_list):
+        for img in img_list:
             try:
                 xref = img[0]
                 pix = fitz.Pixmap(page.parent, xref)
@@ -122,18 +125,16 @@ def extract_images_ocr(page: fitz.Page, page_num: int) -> list[ImageData]:
                 
                 img_data = pix.tobytes("png")
                 pil_img = Image.open(io.BytesIO(img_data))
+                text = _run_ocr_on_image(pil_img)
                 
-                # OCR na imagem
-                text = pytesseract.image_to_string(pil_img, lang='por+eng')
-                
-                if text.strip():
+                if text:
                     images.append(ImageData(
                         page=page_num,
-                        description=text.strip()[:500],  # Limita tamanho
+                        description=text[:500],
                         type="embedded_image"
                     ))
             except Exception as e:
-                print(f"Erro imagem {img_index} página {page_num}: {e}")
+                print(f"Erro imagem na página {page_num}: {e}")
     except Exception as e:
         print(f"Erro extração imagens página {page_num}: {e}")
     
